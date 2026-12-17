@@ -30,6 +30,24 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Install Microsoft Edge
+        run: |
+          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-edge.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-edge.gpg] https://packages.microsoft.com/repos/edge stable main" \
+            | sudo tee /etc/apt/sources.list.d/microsoft-edge.list
+          sudo apt-get update
+          sudo apt-get install -y microsoft-edge-stable
+          microsoft-edge --version
+
+      - name: Cache Selenium drivers
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/selenium
+          key: selenium-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            selenium-${{ runner.os }}-
+
       - name: Build project without tests
         timeout-minutes: 8
         run: >

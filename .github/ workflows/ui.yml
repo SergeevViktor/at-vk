@@ -1,8 +1,10 @@
-name: UI tests and Allure
+name: CI
 
 on:
   push:
+    branches: [ "main" ]
   pull_request:
+    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
@@ -15,9 +17,9 @@ concurrency:
 jobs:
   ui-tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
-      BASE_URL: https://automationexercise.com
+      BASE_URL: https://automationintesting.online
 
     steps:
       - uses: actions/checkout@v6
@@ -31,21 +33,34 @@ jobs:
       - name: Build project without tests
         timeout-minutes: 8
         run: >
-          mvn --batch-mode --no-transfer-progress clean test-compile
+          mvn --batch-mode --no-transfer-progress clean install
+          -pl exam-project -am
           -DskipTests
           -DbaseUrl="$BASE_URL"
           -Dselenide.headless=true
 
       - name: Run exam-ui tests
         id: tests
-        timeout-minutes: 12
+        timeout-minutes: 10
         run: >
           mvn --batch-mode --no-transfer-progress test
+          -pl exam-project
           -Dgroups=exam-ui
           -DfailIfNoTests=false
           -DbaseUrl="$BASE_URL"
           -Dselenide.headless=true
           -Dallure.result.directory=${{ github.workspace }}/target/allure-results
+
+      - name: Verify exam-ui tests actually ran
+        if: ${{ steps.tests.outcome == 'success' }}
+        run: |
+          shopt -s nullglob
+          files=(target/allure-results/*-result.json)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::No Allure results produced — exam-ui tests did not run (tag/group mismatch?)"
+            exit 1
+          fi
+          echo "Allure results: ${#files[@]}"
 
       - name: Generate Allure dashboard
         if: ${{ always() && hashFiles('target/allure-results/*-result.json') != '' }}
@@ -66,7 +81,7 @@ jobs:
         with:
           name: test-report-${{ github.run_number }}-${{ github.run_attempt }}
           retention-days: 30
-          if-no-files-found: error
+          if-no-files-found: warn
           path: |
             target/allure-report/
             target/allure-results/

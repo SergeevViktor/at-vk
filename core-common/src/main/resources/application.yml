@@ -1,4 +1,5 @@
 context:
   baseUrl: https://fakestoreapi.com
   baseUiUrl: https://www.saucedemo.com
+  baseExamUiUrl: https://automationintesting.online
   webDriverType: EDGE

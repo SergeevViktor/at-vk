@@ -10,6 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class EnvConfig {
     private String baseUrl;
     private String baseUiUrl;
+    private String baseExamUiUrl;
     private WebDriverType webDriverType;
 
     public enum WebDriverType {

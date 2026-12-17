@@ -1,0 +1,74 @@
+name: UI tests and Allure
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ui-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BASE_URL: https://automationexercise.com
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build project without tests
+        timeout-minutes: 8
+        run: >
+          mvn --batch-mode --no-transfer-progress clean test-compile
+          -DskipTests
+          -DbaseUrl="$BASE_URL"
+          -Dselenide.headless=true
+
+      - name: Run exam-ui tests
+        id: tests
+        timeout-minutes: 12
+        run: >
+          mvn --batch-mode --no-transfer-progress test
+          -Dgroups=exam-ui
+          -DfailIfNoTests=false
+          -DbaseUrl="$BASE_URL"
+          -Dselenide.headless=true
+          -Dallure.result.directory=${{ github.workspace }}/target/allure-results
+
+      - name: Generate Allure dashboard
+        if: ${{ always() && hashFiles('target/allure-results/*-result.json') != '' }}
+        env:
+          BUILD_NAME: UI tests ${{ github.run_number }}, attempt ${{ github.run_attempt }}
+          BUILD_ORDER: ${{ github.run_number }}
+          BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >
+          mvn --batch-mode --no-transfer-progress -N allure:report
+          -Dallure.result.directory=${{ github.workspace }}/target/allure-results
+          "-Dreport.executor.name=GitHub Actions" -Dreport.executor.type=github
+          "-Dreport.build.name=$BUILD_NAME" "-Dreport.build.order=$BUILD_ORDER"
+          "-Dreport.build.url=$BUILD_URL"
+
+      - name: Upload report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-report-${{ github.run_number }}-${{ github.run_attempt }}
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            target/allure-report/
+            target/allure-results/
+            target/surefire-reports/
+            target/selenide-reports/

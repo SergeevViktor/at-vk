@@ -30,6 +30,7 @@ jobs:
           java-version: '21'
           cache: maven
 
+      # Качаем EDGE
       - name: Install Microsoft Edge
         run: |
           curl -fsSL https://packages.microsoft.com/keys/microsoft.asc \
@@ -40,6 +41,7 @@ jobs:
           sudo apt-get install -y microsoft-edge-stable
           microsoft-edge --version
 
+      # Кэш
       - name: Cache Selenium drivers
         uses: actions/cache@v5
         with:
@@ -48,6 +50,7 @@ jobs:
           restore-keys: |
             selenium-${{ runner.os }}-
 
+      # Билд без тестов
       - name: Build project without tests
         timeout-minutes: 8
         run: >
@@ -55,20 +58,22 @@ jobs:
           -pl exam-project -am
           -DskipTests
           -DbaseUrl="$BASE_URL"
-          -Dselenide.headless=true
+          -Dheadless=true
 
+      # Запуск тестов по тегу exam-ui в exam-project
       - name: Run exam-ui tests
         id: tests
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: >
           mvn --batch-mode --no-transfer-progress test
           -pl exam-project
           -Dgroups=exam-ui
           -DfailIfNoTests=false
           -DbaseUrl="$BASE_URL"
-          -Dselenide.headless=true
+          -Dheadless=true
           -Dallure.result.directory=${{ github.workspace }}/target/allure-results
 
+      # Проверка на зеленый пайплайн без тестов
       - name: Verify exam-ui tests actually ran
         if: ${{ steps.tests.outcome == 'success' }}
         run: |
@@ -80,20 +85,70 @@ jobs:
           fi
           echo "Allure results: ${#files[@]}"
 
+      # Покрытие
+      - name: Generate coverage report
+        if: ${{ always() }}
+        run: >
+          mvn --batch-mode --no-transfer-progress -pl exam-project jacoco:report-aggregate
+
+      - name: Restore Allure history
+        if: ${{ always() }}
+        uses: actions/cache/restore@v5
+        with:
+          path: target/allure-results/history
+          key: allure-history-${{ github.ref }}-${{ github.run_number }}
+          restore-keys: |
+            allure-history-${{ github.ref }}-
+
+      # Метаданные дашборда
+      - name: Prepare Allure metadata
+        if: ${{ always() }}
+        run: |
+          mkdir -p target/allure-results
+
+          cat > target/allure-results/environment.properties <<EOF
+          Browser=Edge
+          OS=Ubuntu 24.04
+          Base.URL=${{ env.BASE_URL }}
+          CI=GitHub Actions
+          EOF
+
+          cat > target/allure-results/executor.json <<EOF
+          {
+            "name": "GitHub Actions",
+            "type": "github",
+            "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+            "buildOrder": ${{ github.run_number }},
+            "buildName": "UI tests #${{ github.run_number }}",
+            "buildUrl": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+            "reportName": "Allure Report"
+          }
+          EOF
+
+          cat > target/allure-results/categories.json <<'EOF'
+          [
+            {"name": "Flaky tests", "matchedStatuses": ["failed"], "flaky": true},
+            {"name": "Product defects", "matchedStatuses": ["failed"]},
+            {"name": "Test defects", "matchedStatuses": ["broken"]}
+          ]
+          EOF
+
+      # Генерация отчёта
       - name: Generate Allure dashboard
         if: ${{ always() && hashFiles('target/allure-results/*-result.json') != '' }}
-        env:
-          BUILD_NAME: UI tests ${{ github.run_number }}, attempt ${{ github.run_attempt }}
-          BUILD_ORDER: ${{ github.run_number }}
-          BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: >
           mvn --batch-mode --no-transfer-progress -N allure:report
           -Dallure.result.directory=${{ github.workspace }}/target/allure-results
-          "-Dreport.executor.name=GitHub Actions" -Dreport.executor.type=github
-          "-Dreport.build.name=$BUILD_NAME" "-Dreport.build.order=$BUILD_ORDER"
-          "-Dreport.build.url=$BUILD_URL"
 
-      - name: Upload report
+      # Сохраняем историю для следующего запуска.
+      - name: Save Allure history
+        if: ${{ always() && hashFiles('target/allure-results/*-result.json') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: target/allure-results/history
+          key: allure-history-${{ github.ref }}-${{ github.run_number }}
+
+      - name: Upload artifacts
         if: ${{ always() }}
         uses: actions/upload-artifact@v6
         with:
@@ -105,3 +160,4 @@ jobs:
             target/allure-results/
             target/surefire-reports/
             target/selenide-reports/
+            exam-project/target/site/jacoco-aggregate/

@@ -15,8 +15,7 @@ import ru.sergeev.examproject.pages.HomePage;
 import static io.qameta.allure.Allure.step;
 import static ru.sergeev.coreui.acts.BaseActs.checkResult;
 import static ru.sergeev.coreui.acts.BaseActs.checkTruth;
-import static ru.sergeev.coreui.utils.NetworkMonitor.startMonitoring;
-import static ru.sergeev.coreui.utils.NetworkMonitor.wasEndpointCalled;
+import static ru.sergeev.coreui.utils.NetworkMonitor.*;
 
 @Owner("sergeev.v.a")
 @Epic("AutoInTesting")
@@ -47,5 +46,7 @@ public class AdminPageTests extends ExamProjectAbstractUiTest {
         });
 
         checkTruth(wasEndpointCalled(networkModel.endpoint(), networkModel.method(), networkModel.statusCode()));
+
+        clearCapturedData();
     }
 }

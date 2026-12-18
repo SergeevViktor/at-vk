@@ -53,6 +53,9 @@
 
         <!-- для devtools !-->
         <selenium.version>4.55.0</selenium.version>
+
+        <!-- для покрытия !-->
+        <jacoco.version>0.8.12</jacoco.version>
     </properties>
 
     <dependencyManagement>
@@ -221,6 +224,7 @@
                     <argLine>
                         -javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar"
                         -Dallure.results.directory=${allure.result.directory}
+                        @{jacoco.agent}
                     </argLine>
                     <includes>
                         <include>**/*Test.java</include>
@@ -246,6 +250,18 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
                 <version>3.6.1</version>
+            </plugin>
+
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals><goal>prepare-agent</goal></goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

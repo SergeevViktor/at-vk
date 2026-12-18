@@ -68,7 +68,7 @@ public class NetworkMonitor {
                 });
     }
 
-    public void clearCapturedData() {
+    public static void clearCapturedData() {
         REQUEST.clear();
         RESPONSE.clear();
         REQUEST_MAP.clear();

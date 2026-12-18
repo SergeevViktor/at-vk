@@ -1,0 +1,164 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ui-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BASE_URL: https://automationintesting.online
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Качаем EDGE
+      - name: Install Microsoft Edge
+        run: |
+          sudo rm -f /usr/bin/msedgedriver
+          curl -fsSL https://packages.microsoft.com/keys/microsoft.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-edge.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-edge.gpg] https://packages.microsoft.com/repos/edge stable main" \
+            | sudo tee /etc/apt/sources.list.d/microsoft-edge.list
+          sudo apt-get update
+          sudo apt-get install -y microsoft-edge-stable
+          microsoft-edge --version
+
+      # Кэш
+      - name: Cache Selenium drivers
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/selenium
+          key: selenium-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            selenium-${{ runner.os }}-
+
+      # Билд без тестов
+      - name: Build project without tests
+        timeout-minutes: 8
+        run: >
+          mvn --batch-mode --no-transfer-progress clean install
+          -pl exam-project -am
+          -DskipTests
+          -DbaseUrl="$BASE_URL"
+          -Dheadless=true
+
+      # Запуск тестов по тегу exam-ui в exam-project
+      - name: Run exam-ui tests
+        id: tests
+        timeout-minutes: 12
+        run: >
+          mvn --batch-mode --no-transfer-progress test
+          -pl exam-project
+          -Dgroups=exam-ui
+          -DfailIfNoTests=false
+          -DbaseUrl="$BASE_URL"
+          -Dheadless=true
+          -Dallure.result.directory=${{ github.workspace }}/target/allure-results
+
+      # Проверка на зеленый пайплайн без тестов
+      - name: Verify exam-ui tests actually ran
+        if: ${{ steps.tests.outcome == 'success' }}
+        run: |
+          shopt -s nullglob
+          files=(target/allure-results/*-result.json)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::No Allure results produced — exam-ui tests did not run (tag/group mismatch?)"
+            exit 1
+          fi
+          echo "Allure results: ${#files[@]}"
+
+      # Покрытие
+      - name: Generate coverage report
+        if: ${{ always() }}
+        run: >
+          mvn --batch-mode --no-transfer-progress -pl exam-project jacoco:report-aggregate
+
+      - name: Restore Allure history
+        if: ${{ always() }}
+        uses: actions/cache/restore@v5
+        with:
+          path: target/allure-results/history
+          key: allure-history-${{ github.ref }}-${{ github.run_number }}
+          restore-keys: |
+            allure-history-${{ github.ref }}-
+
+      # Метаданные дашборда
+      - name: Prepare Allure metadata
+        if: ${{ always() }}
+        run: |
+          mkdir -p target/allure-results
+
+          cat > target/allure-results/environment.properties <<EOF
+          Browser=Edge
+          OS=Ubuntu 24.04
+          Base.URL=${{ env.BASE_URL }}
+          CI=GitHub Actions
+          EOF
+
+          cat > target/allure-results/executor.json <<EOF
+          {
+            "name": "GitHub Actions",
+            "type": "github",
+            "url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+            "buildOrder": ${{ github.run_number }},
+            "buildName": "UI tests #${{ github.run_number }}",
+            "buildUrl": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+            "reportName": "Allure Report"
+          }
+          EOF
+
+          cat > target/allure-results/categories.json <<'EOF'
+          [
+            {"name": "Flaky tests", "matchedStatuses": ["failed"], "flaky": true},
+            {"name": "Product defects", "matchedStatuses": ["failed"]},
+            {"name": "Test defects", "matchedStatuses": ["broken"]}
+          ]
+          EOF
+
+      # Генерация отчёта
+      - name: Generate Allure dashboard
+        if: ${{ always() && hashFiles('target/allure-results/*-result.json') != '' }}
+        run: >
+          mvn --batch-mode --no-transfer-progress -N allure:report
+          -Dallure.result.directory=${{ github.workspace }}/target/allure-results
+
+      # Сохраняем историю для следующего запуска.
+      - name: Save Allure history
+        if: ${{ always() && hashFiles('target/allure-results/*-result.json') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: target/allure-results/history
+          key: allure-history-${{ github.ref }}-${{ github.run_number }}
+
+      - name: Upload artifacts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: test-report-${{ github.run_number }}-${{ github.run_attempt }}
+          retention-days: 30
+          if-no-files-found: warn
+          path: |
+            target/allure-report/
+            target/allure-results/
+            target/surefire-reports/
+            target/selenide-reports/
+            exam-project/target/site/jacoco-aggregate/

@@ -9,6 +9,7 @@ public enum AwaitEnum {
     SEC_2(2),
     SEC_5(5),
     SEC_10(10),
+    SEC_12(12),
     SEC_15(15);
 
     @Getter

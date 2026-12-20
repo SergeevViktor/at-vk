@@ -74,3 +74,31 @@ mvn test -Dgroups=sidebar
 # Запустить сервер allure с результами тестов
 mvn allure:serve
 ```
+
+# Homework №9 - Мобильтые автотесты на Appium
+
+## Установка
+
+1. Склонировать или распаковать проект
+2. Добавить в `resources/apk` apk-файл VK Video (com.vk.video) версии 2.2 и назвать его vkvideo-2_2.apk, 
+либо поменять наименование в классе VkVideoTests.
+3. Убедиться, что файл `resources/config/application.properties` заполнен в соответствии желаемым настрйокам
+4. Собрать проект `mvn clean install -DskipTests=true`
+5. Запустить тесты одним из вариантов:
+`mvn test -pl hw9`, 
+`mvn test -Dgroups=android`
+
+## Тесты
+
+#### В папке `hw9/src/test/java/ru/sergeev/hw9` расположены тестовые классы
+- `VkVideoTests` - автотесты на мобильное приложение 'ВК Видео'
+
+## Дополнительно
+
+После выполнения тестов можно сгенерировать отчет командой `mvn allure:serve`
+
+#### Примеры пройденных тестов из отчета находятся в папке `resources/png/`
+
+![Запуск приложения](hw9/src/main/resources/png/Запуск_приложения.png)
+![ВК_Видео №1](hw9/src/main/resources/png/ВК_Видео_№1.png)
+![ВК_Видео №2](hw9/src/main/resources/png/ВК_Видео_№2.png)

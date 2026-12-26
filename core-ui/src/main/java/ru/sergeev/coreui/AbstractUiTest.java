@@ -14,11 +14,11 @@ import ru.sergeev.corecommon.BaseTest;
 import ru.sergeev.corecommon.config.EnvConfig;
 import ru.sergeev.corecommon.exceptions.ConfigException;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
 import static ru.sergeev.coreui.enums.BrowserSizeEnum.PC;
-
 
 @SpringBootTest
 @ContextConfiguration(classes = {
@@ -65,7 +65,6 @@ public abstract class AbstractUiTest extends BaseTest {
     private ChromeOptions getChromeOptions(String size) {
         ChromeOptions chromeOptions = new ChromeOptions();
         chromeOptions.addArguments(generalOptions(size));
-
         return chromeOptions;
     }
 
@@ -73,12 +72,11 @@ public abstract class AbstractUiTest extends BaseTest {
         EdgeOptions edgeOptions = new EdgeOptions();
         edgeOptions.addArguments(generalOptions(size));
         edgeOptions.addArguments("--disable-features=msEdgeEnableNurturingFramework");
-
         return edgeOptions;
     }
 
     private List<String> generalOptions(String size) {
-        return List.of(
+        List<String> options = new ArrayList<>(List.of(
                 "--disable-blink-features=AutomationControlled",
                 "--disable-dev-shm-usage",
                 "--no-sandbox",
@@ -86,6 +84,39 @@ public abstract class AbstractUiTest extends BaseTest {
                 "--incognito",
                 "--no-default-browser-check",
                 "--window-size=" + size
-        );
+        ));
+
+        if (isHeadless()) {
+            options.add("--headless=new");
+            options.add("--disable-gpu");
+        }
+
+        return options;
+    }
+
+    /**
+     * Headless-режим.
+     * Порядок проверки:
+     *  1) явный флаг -Dheadless=true|false
+     *  2) системное свойство Selenide -Dselenide.headless=true|false
+     *  3) env-переменная CI
+     *  4) фолбэк на -DisRemote=true
+     */
+    private boolean isHeadless() {
+        String explicit = System.getProperty("headless");
+        if (explicit != null) {
+            return Boolean.parseBoolean(explicit);
+        }
+
+        String selenideHeadless = System.getProperty("selenide.headless");
+        if (selenideHeadless != null) {
+            return Boolean.parseBoolean(selenideHeadless);
+        }
+
+        if ("true".equalsIgnoreCase(System.getenv("CI"))) {
+            return true;
+        }
+
+        return "true".equalsIgnoreCase(System.getProperty("isRemote"));
     }
 }
